@@ -127,6 +127,14 @@ const chColor = c => c==='airbnb'?'var(--ab)':c==='booking'?'var(--bk)':'var(--d
 const MOB = () => window.matchMedia('(max-width:700px)').matches;
 /** スマホでは横に長い図を横スクロールにして、文字が小さくなりすぎないようにする */
 const wide = (svg, minW, id) => MOB() ? '<div class="sxhint">← 横にスクロールできます →</div><div class="sx"'+(id?' id="'+id+'"':'')+'><div style="min-width:'+minW+'px">'+svg+'</div></div>' : svg;
+/** スマホの横スクロール図で、左端に部屋名を固定表示する（スクロールしても部屋が分かるように） */
+const wideNames = (svg, minW, id, rooms, ys, c, H) => {
+  if (!MOB()) return svg;
+  const k = minW / 1200;
+  const names = '<div style="position:sticky;left:0;z-index:2;flex:none;width:56px;margin-right:-56px;height:'+(H*k)+'px;background:linear-gradient(90deg,rgba(255,255,255,.96) 75%,rgba(255,255,255,0))">'+
+    rooms.map((r,i)=>'<div style="position:absolute;left:3px;top:'+((ys[i]+c)*k-8)+'px;font-size:11px;font-weight:700;white-space:nowrap">'+r.name+'</div>').join('')+'</div>';
+  return '<div class="sxhint">← 横にスクロールできます →</div><div class="sx"'+(id?' id="'+id+'"':'')+'><div style="display:flex;min-width:'+minW+'px">'+names+'<div style="flex:1;min-width:'+minW+'px">'+svg+'</div></div></div>';
+};
 const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 
 /* ハングル名にカタカナの読みを付ける（おおよその読み） */
@@ -297,7 +305,7 @@ function viewToday(){
     '</div>';
 
   // タイムライン
-  let tl = '<div class="card"><h2>昨日・今日・明日のタイムライン</h2>'+ wide(timeline(D, live, t, CO, CI), 1000, 'tlx') +
+  let tl = '<div class="card"><h2>昨日・今日・明日のタイムライン</h2>'+ (()=>{ const ys=groupYs(D.rooms, 34, 60, 16); return wideNames(timeline(D, live, t, CO, CI), 1000, 'tlx', D.rooms, ys, 23, ys.end+8); })() +
     '<div class="legend"><span><i style="background:var(--ab)"></i>Airbnb</span><span><i style="background:var(--bk)"></i>Booking.com</span><span><i style="background:var(--dr)"></i>直接</span><span><i style="background:var(--clean)"></i>清掃（チェックアウト'+D.cout+'〜チェックイン'+D.cin+'）</span><span><i style="background:var(--warn)"></i>同日チェックインあり</span><span style="color:#8a6d00">┆ 点線と茶色の文字＝名簿・メッセージ上の予定時刻（参考。正確とは限らない）</span></div></div>';
 
   // 3日分のリスト（スマホでは今日・明日・昨日の順にして、タイムラインより上に出す）
@@ -316,7 +324,7 @@ function viewToday(){
   h += MOB() ? ls + tl : tl + ls;
 
   // 2週間の見通し
-  h += '<div class="card"><h2>今後2週間</h2>'+ wide(gantt(D, live, t, 14), 900) + '</div>';
+  h += '<div class="card"><h2>今後2週間</h2>'+ (()=>{ const ys=groupYs(D.rooms, 26, 26, 12); return wideNames(gantt(D, live, t, 14), 900, null, D.rooms, ys, 13, ys.end+4); })() + '</div>';
   window.__nowFrac = ((Date.now()/DAY + 9/24) - (t-1)) / 3;  // タイムラインの中で今がどのあたりか（0〜1）
   return h;
 }
