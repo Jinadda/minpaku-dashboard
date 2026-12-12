@@ -237,7 +237,7 @@ function getKey(){
   if (m) { try { localStorage.setItem(KEY_LS, m[1]); } catch(e) {} return m[1]; }
   try { return localStorage.getItem(KEY_LS) || ''; } catch(e) { return ''; }
 }
-function load(force){
+function load(force, retried){
   const k = getKey();
   if (!k) { $('#main').innerHTML = '<div class="loading">合言葉の入ったURL（末尾が #k=…）から開いてください。</div>'; return; }
   const btn = $('#reload'); if (btn) { btn.disabled = true; btn.textContent = force ? '取得中…' : '読み込み中…'; }
@@ -245,7 +245,11 @@ function load(force){
   fetch(API + '?key=' + encodeURIComponent(k) + (force ? '&force=1' : ''), { credentials: 'omit' })
     .then(r => r.json())
     .then(d => { if (d.error) throw new Error(d.error === 'AUTH' ? '合言葉が違います' : d.error); okData(d); })
-    .catch(e => { $('#main').innerHTML = '<div class="loading">読み込みに失敗しました：' + esc(e && e.message || e) + '</div>'; })
+    .catch(e => {
+      // 通信が一時的に切れることがあるので、1回だけ自動でやり直す
+      if (!retried && !/合言葉/.test(String(e && e.message))) { setTimeout(() => load(force, true), 1500); return; }
+      $('#main').innerHTML = '<div class="loading">読み込みに失敗しました：' + esc(e && e.message || e) + '</div>';
+    })
     .finally(() => { if (btn) { btn.disabled = false; btn.textContent = '↻ 最新を取得'; } });
 }
 function okData(raw){
