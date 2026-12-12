@@ -218,13 +218,17 @@ function prep(raw){
     r.open = xs.length ? Math.min(...xs) : 1e9;
   });
   // 予定時刻（参考）：詳細版スプレッドシートの前ゲストOUT予定・次ゲストIN予定。未確認は捨てる
-  const outPlan = {}, inPlan = {};
+  const outPlan = {}, inPlan = {}, inBag = {}, outBag = {};
   (raw.plans || []).forEach(p => {
     const ok = s => s && !/^未確認/.test(s);
     if (p[1] && ok(p[2])) outPlan[p[0]+'|'+p[1]] = p[2];
     if (p[3] && ok(p[4])) inPlan[p[0]+'|'+p[3]] = p[4];
+    // 荷物を置きに来る（IN前荷物預かり。IN予定の欄に「荷物」と書いてある場合も）・チェックアウト後に荷物を預ける（OUT後荷物預かり）
+    if (p[3] && ok(p[5])) inBag[p[0]+'|'+p[3]] = p[5];
+    else if (p[3] && ok(p[4]) && /荷物/.test(p[4])) inBag[p[0]+'|'+p[3]] = p[4];
+    if (p[1] && ok(p[6])) outBag[p[0]+'|'+p[1]] = p[6];
   });
-  return {rooms, B, fetchedAt: raw.fetchedAt, cin: raw.checkin, cout: raw.checkout, outPlan, inPlan};
+  return {rooms, B, fetchedAt: raw.fetchedAt, cin: raw.checkin, cout: raw.checkout, outPlan, inPlan, inBag, outBag};
 }
 
 /* ========== 読み込み ========== */
@@ -309,8 +313,8 @@ function viewToday(){
     '</div>';
 
   // タイムライン
-  let tl = '<div class="card"><h2>昨日・今日・明日のタイムライン</h2>'+ (()=>{ const ys=groupYs(D.rooms, 34, 60, 16); return wideNames(timeline(D, live, t, CO, CI), 1000, 'tlx', D.rooms, ys, 23, ys.end+8); })() +
-    '<div class="legend"><span><i style="background:var(--ab)"></i>Airbnb</span><span><i style="background:var(--bk)"></i>Booking.com</span><span><i style="background:var(--dr)"></i>直接</span><span><i style="background:var(--clean)"></i>清掃（チェックアウト'+D.cout+'〜チェックイン'+D.cin+'）</span><span><i style="background:var(--warn)"></i>同日チェックインあり</span><span style="color:#8a6d00">┆ 点線と茶色の文字＝名簿・メッセージ上の予定時刻（参考。正確とは限らない）</span></div></div>';
+  let tl = '<div class="card"><h2>昨日・今日・明日のタイムライン</h2>'+ (()=>{ const ys=groupYs(D.rooms, 34, 70, 16); return wideNames(timeline(D, live, t, CO, CI), 1000, 'tlx', D.rooms, ys, 23, ys.end+8); })() +
+    '<div class="legend"><span><i style="background:var(--ab)"></i>Airbnb</span><span><i style="background:var(--bk)"></i>Booking.com</span><span><i style="background:var(--dr)"></i>直接</span><span><i style="background:var(--clean)"></i>清掃（チェックアウト'+D.cout+'〜チェックイン'+D.cin+'）</span><span><i style="background:var(--warn)"></i>同日チェックインあり</span><span style="color:#8a6d00">┆ 点線と茶色の文字＝名簿・メッセージ上の予定時刻（参考。正確とは限らない）</span><span style="color:#7b3fb3">┆ 紫＝荷物を置きに来る時間（参考）</span></div></div>';
 
   // 3日分のリスト（PCもスマホも昨日・今日・明日の順で、タイムラインの下）
   let ls = '<div class="card"><div class="days">';
@@ -318,9 +322,9 @@ function viewToday(){
     const d = days[i], e = E[i]; let h = '';
     h += '<div class="day'+(d===t?' today':'')+'"><h3>'+['昨日','今日','明日'][i]+' '+mdw(ds(d))+'</h3>';
     if (!e.out.length && !e.inn.length) h += '<div class="empty">動きなし</div>';
-    e.out.forEach(x=> { const p = D.outPlan[x.r.id+'|'+x.b.dep]; h += ev('out','OUT '+D.cout, x.r.name, esc(x.b.nm)+' · '+x.b.n+'泊'+(p?' · <span style="color:#8a6d00">予定 '+esc(planShort(p))+'</span>':'')); });
+    e.out.forEach(x=> { const p = D.outPlan[x.r.id+'|'+x.b.dep]; const ob = D.outBag[x.r.id+'|'+x.b.dep]; h += ev('out','OUT '+D.cout, x.r.name, esc(x.b.nm)+' · '+x.b.n+'泊'+(p?' · <span style="color:#8a6d00">予定 '+esc(planShort(p))+'</span>':'')+(ob?' · <span style="color:#7b3fb3" title="'+esc(ob)+'">🧳退室後に荷物あり</span>':'')); });
     e.cl.forEach(x=> h += ev(x.same?'hot':'clean', x.same?'清掃 同日IN':'清掃', x.r.name, x.same?'16時までに仕上げ':'当日中'));
-    e.inn.forEach(x=> { const p = D.inPlan[x.r.id+'|'+x.b.arr]; h += ev('in','IN '+D.cin, x.r.name, esc(x.b.nm)+' · '+x.b.ppl+'名 · '+x.b.n+'泊 · '+chName(x.b.ch)+(p?' · <span style="color:#8a6d00">予定 '+esc(planShort(p))+'</span>':(x.b.at?' · 到着'+esc(x.b.at):''))); });
+    e.inn.forEach(x=> { const p = D.inPlan[x.r.id+'|'+x.b.arr]; const ib = D.inBag[x.r.id+'|'+x.b.arr]; h += ev('in','IN '+D.cin, x.r.name, esc(x.b.nm)+' · '+x.b.ppl+'名 · '+x.b.n+'泊 · '+chName(x.b.ch)+(p?' · <span style="color:#8a6d00">予定 '+esc(planShort(p))+'</span>':(x.b.at?' · 到着'+esc(x.b.at):''))+(ib?' · <span style="color:#7b3fb3" title="'+esc(ib)+'">🧳'+esc(bagShort(ib))+'</span>':'')); });
     h += '</div>';
     ls += h;
   });
@@ -340,11 +344,17 @@ function planShort(s){
 }
 /** 予定時刻を時間軸の位置（時）に。日付が書いていなければ base の日 */
 function planHour(s, baseDay){
-  const m = s.match(/(?:(\d{1,2})\/(\d{1,2})\s+)?(\d{1,2}):(\d{2})/);
+  let m = s.match(/(?:(\d{1,2})\/(\d{1,2})\s+)?(\d{1,2}):(\d{2})/);
+  if (!m) { const j = s.match(/(\d{1,2})時(半|(\d{1,2})分)?/); if (j) m = [j[0], null, null, j[1], j[2] === '半' ? '30' : (j[3] || '0')]; }
   if (!m) return null;
   let day = baseDay;
   if (m[1]) { const y = new Date(baseDay*DAY).getUTCFullYear(); day = Math.round(Date.UTC(y, m[1]-1, m[2])/DAY); if (day - baseDay > 180) day = Math.round(Date.UTC(y-1, m[1]-1, m[2])/DAY); }
   return day*24 + Number(m[3]) + Number(m[4])/60;
+}
+/** 荷物の短い表示：時刻があれば「荷物 13:00」、なければ「荷物あり」 */
+function bagShort(s){
+  const m = s.match(/(\d{1,2}):(\d{2})/) || s.match(/(\d{1,2})時(半|\d{1,2}分)?/);
+  return '荷物 ' + (m ? m[0] + (/ごろ|頃/.test(s) ? 'ごろ' : '') : 'あり');
 }
 function kpi(l,v,s,warn){ return '<div class="kpi'+(warn?' warn':'')+'"><div class="l">'+l+'</div><div class="v">'+v+'</div><div class="s">'+(s||'&nbsp;')+'</div></div>'; }
 function ev(cls,tag,room,det){ return '<div class="ev"><span class="tag '+cls+'">'+tag+'</span><span class="room">'+room+'</span><span class="det">'+det+'</span></div>'; }
@@ -358,7 +368,7 @@ function groupYs(rooms, top, rowH, gap){
 }
 
 function timeline(D, live, t, CO, CI){
-  const W=1200, L=96, R=10, top=34, rowH=46, ys=groupYs(D.rooms, top, 60, 16), H=ys.end+8;
+  const W=1200, L=96, R=10, top=34, rowH=46, ys=groupYs(D.rooms, top, 70, 16), H=ys.end+8;
   const t0 = (t-1)*24, span = 72, X = h => L + (h - t0)/span*(W-L-R);
   let s = '<svg viewBox="0 0 '+W+' '+H+'" width="100%" style="display:block">';
   // 日の帯
@@ -371,7 +381,7 @@ function timeline(D, live, t, CO, CI){
   D.rooms.forEach((r,ri)=>{
     const y = ys[ri];
     s += '<text x="8" y="'+(y+rowH/2+4)+'" font-size="13" font-weight="700" fill="#1f2328">'+r.name+'</text>';
-    s += '<line x1="'+L+'" x2="'+(W-R)+'" y1="'+(y+58)+'" y2="'+(y+58)+'" stroke="#eeece6"/>';
+    s += '<line x1="'+L+'" x2="'+(W-R)+'" y1="'+(y+68)+'" y2="'+(y+68)+'" stroke="#eeece6"/>';
     const bs = live.filter(b=>b.room===r.id && b.d>=t-1 && b.a<=t+1);
     bs.forEach(b=>{
       const a = b.a*24+CI, d = b.d*24+CO;
@@ -392,6 +402,15 @@ function timeline(D, live, t, CO, CI){
       const op = D.outPlan[r.id+'|'+b.dep], ip = D.inPlan[r.id+'|'+b.arr];
       if (op && b.d>=t-1 && b.d<=t+1) plan(op, b.d, true);
       if (ip && b.a>=t-1 && b.a<=t+1) plan(ip, b.a, false);
+      // 荷物を置きに来る時間（参考）：紫の点線と🧳の文字（2段目）
+      const bg = D.inBag[r.id+'|'+b.arr];
+      if (bg && b.a>=t-1 && b.a<=t+1) {
+        const hr = planHour(bg, b.a); const lx = X(b.a*24+CI);
+        const bx = (hr != null && hr >= t0 && hr <= t0+span) ? X(hr) : lx;
+        if (hr != null && hr >= t0 && hr <= t0+span) s += '<line x1="'+bx+'" x2="'+bx+'" y1="'+(y+2)+'" y2="'+(y+rowH-6)+'" stroke="#7b3fb3" stroke-width="2" stroke-dasharray="2 2"><title>'+esc('荷物 '+bg)+'</title></line>';
+        const endA = (W - R - bx < 180);
+        s += '<text x="'+(endA ? bx-4 : bx+4)+'" y="'+(y+rowH+18)+'" font-size="10" fill="#7b3fb3" text-anchor="'+(endA?'end':'start')+'"><title>'+esc(bg)+'</title>🧳'+esc(bagShort(bg))+'（参考）</text>';
+      }
       // 清掃の枠
       if (b.d>=t-1 && b.d<=t+1){
         const same = live.some(n=>n.room===r.id && n.a===b.d);
