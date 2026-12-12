@@ -312,9 +312,9 @@ function viewToday(){
   let tl = '<div class="card"><h2>昨日・今日・明日のタイムライン</h2>'+ (()=>{ const ys=groupYs(D.rooms, 34, 60, 16); return wideNames(timeline(D, live, t, CO, CI), 1000, 'tlx', D.rooms, ys, 23, ys.end+8); })() +
     '<div class="legend"><span><i style="background:var(--ab)"></i>Airbnb</span><span><i style="background:var(--bk)"></i>Booking.com</span><span><i style="background:var(--dr)"></i>直接</span><span><i style="background:var(--clean)"></i>清掃（チェックアウト'+D.cout+'〜チェックイン'+D.cin+'）</span><span><i style="background:var(--warn)"></i>同日チェックインあり</span><span style="color:#8a6d00">┆ 点線と茶色の文字＝名簿・メッセージ上の予定時刻（参考。正確とは限らない）</span></div></div>';
 
-  // 3日分のリスト（スマホでは今日・明日・昨日の順にして、タイムラインより上に出す）
+  // 3日分のリスト（PCもスマホも昨日・今日・明日の順で、タイムラインの下）
   let ls = '<div class="card"><div class="days">';
-  (MOB() ? [1,2,0] : [0,1,2]).forEach(i=>{
+  [0,1,2].forEach(i=>{
     const d = days[i], e = E[i]; let h = '';
     h += '<div class="day'+(d===t?' today':'')+'"><h3>'+['昨日','今日','明日'][i]+' '+mdw(ds(d))+'</h3>';
     if (!e.out.length && !e.inn.length) h += '<div class="empty">動きなし</div>';
@@ -325,7 +325,7 @@ function viewToday(){
     ls += h;
   });
   ls += '</div></div>';
-  h += MOB() ? ls + tl : tl + ls;
+  h += tl + ls;
 
   // 2週間の見通し
   h += '<div class="card"><h2>今後2週間</h2>'+ (()=>{ const ys=groupYs(D.rooms, 26, 26, 12); return wideNames(gantt(D, live, t, 14), 900, null, D.rooms, ys, 13, ys.end+4); })() + '</div>';
