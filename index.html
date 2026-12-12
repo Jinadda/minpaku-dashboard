@@ -353,6 +353,7 @@ function planHour(s, baseDay){
 }
 /** 荷物の短い表示：時刻があれば「荷物 13:00」、なければ「荷物あり」 */
 function bagShort(s){
+  if (/未確定|質問/.test(s)) return '荷物？（未確定）';
   const m = s.match(/(\d{1,2}):(\d{2})/) || s.match(/(\d{1,2})時(半|\d{1,2}分)?/);
   return '荷物 ' + (m ? m[0] + (/ごろ|頃/.test(s) ? 'ごろ' : '') : 'あり');
 }
@@ -405,7 +406,7 @@ function timeline(D, live, t, CO, CI){
       // 荷物を置きに来る時間（参考）：紫の点線と🧳の文字（2段目）
       const bg = D.inBag[r.id+'|'+b.arr];
       if (bg && b.a>=t-1 && b.a<=t+1) {
-        const hr = planHour(bg, b.a); const lx = X(b.a*24+CI);
+        const hr = /未確定|質問/.test(bg) ? null : planHour(bg, b.a); const lx = X(b.a*24+CI);
         const bx = (hr != null && hr >= t0 && hr <= t0+span) ? X(hr) : lx;
         if (hr != null && hr >= t0 && hr <= t0+span) s += '<line x1="'+bx+'" x2="'+bx+'" y1="'+(y+2)+'" y2="'+(y+rowH-6)+'" stroke="#7b3fb3" stroke-width="2" stroke-dasharray="2 2"><title>'+esc('荷物 '+bg)+'</title></line>';
         const endA = (W - R - bx < 180);
