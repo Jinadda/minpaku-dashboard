@@ -229,7 +229,7 @@ function prep(raw){
     else if (p[3] && ok(p[4]) && /荷物/.test(p[4])) inBag[p[0]+'|'+p[3]] = p[4];
     if (p[1] && ok(p[6])) outBag[p[0]+'|'+p[1]] = p[6];
   });
-  return {rooms, B, fetchedAt: raw.fetchedAt, cin: raw.checkin, cout: raw.checkout, outPlan, inPlan, inBag, outBag};
+  return {rooms, B, fetchedAt: raw.fetchedAt, cin: raw.checkin, cout: raw.checkout, outPlan, inPlan, inBag, outBag, meibo: raw.meibo || {}};
 }
 
 /* ========== 読み込み ========== */
@@ -258,7 +258,7 @@ function load(force, retried){
     .finally(() => { if (btn) { btn.disabled = false; btn.textContent = '↻ 最新を取得'; } });
 }
 function okData(raw){
-  S.data = prep(raw);
+  S.data = prep(raw); D_MEIBO = S.data.meibo || {};
   if (!S.rooms) S.rooms = new Set(S.data.rooms.map(r=>r.id));
   const t = new Date(raw.fetchedAt);
   $('#fetched').textContent = '取得 ' + t.toLocaleString('ja-JP',{timeZone:'Asia/Tokyo',month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'});
@@ -327,7 +327,7 @@ function viewToday(){
     if (!e.out.length && !e.inn.length) h += '<div class="empty">動きなし</div>';
     e.out.forEach(x=> { const p = D.outPlan[x.r.id+'|'+x.b.dep]; const ob = D.outBag[x.r.id+'|'+x.b.dep]; h += ev('out','OUT '+D.cout, x.r.name, esc(x.b.nm)+' · '+x.b.n+'泊'+(p?' · <span style="color:#8a6d00">予定 '+esc(planShort(p))+'</span>':'')+(ob?' · <span style="color:#7b3fb3" title="'+esc(ob)+'">🧳退室後に荷物あり</span>':'')); });
     e.cl.forEach(x=> h += ev(x.same?'hot':'clean', x.same?'清掃 同日IN':'清掃', x.r.name, x.same?'16時までに仕上げ':'当日中'));
-    e.inn.forEach(x=> { const p = D.inPlan[x.r.id+'|'+x.b.arr]; const ib = D.inBag[x.r.id+'|'+x.b.arr]; h += ev('in','IN '+D.cin, x.r.name, esc(x.b.nm)+' · '+x.b.ppl+'名 · '+x.b.n+'泊 · '+chName(x.b.ch)+(p?' · <span style="color:#8a6d00">予定 '+esc(planShort(p))+'</span>':(x.b.at?' · 到着'+esc(x.b.at):''))+(ib?' · <span style="color:#7b3fb3" title="'+esc(ib)+'">🧳'+esc(bagShort(ib))+'</span>':'')); });
+    e.inn.forEach(x=> { const p = D.inPlan[x.r.id+'|'+x.b.arr]; const ib = D.inBag[x.r.id+'|'+x.b.arr]; h += ev('in','IN '+D.cin, x.r.name, esc(x.b.nm)+' · '+pplM(x.b)+' · '+x.b.n+'泊 · '+chName(x.b.ch)+(p?' · <span style="color:#8a6d00">予定 '+esc(planShort(p))+'</span>':(x.b.at?' · 到着'+esc(x.b.at):''))+(ib?' · <span style="color:#7b3fb3" title="'+esc(ib)+'">🧳'+esc(bagShort(ib))+'</span>':'')); });
     h += '</div>';
     ls += h;
   });
@@ -360,6 +360,9 @@ function bagShort(s){
   const m = s.match(/(\d{1,2}):(\d{2})/) || s.match(/(\d{1,2})時(半|\d{1,2}分)?/);
   return '荷物 ' + (m ? m[0] + (/ごろ|頃/.test(s) ? 'ごろ' : '') : 'あり');
 }
+/** 人数に名簿の提出数を添える：「3名(2/3)」。記録がない予約は人数だけ */
+function pplM(b){ const m = D_MEIBO[b.id]; return b.ppl + '名' + (m == null ? '' : '(' + m + '/' + b.ppl + ')'); }
+let D_MEIBO = {};
 function kpi(l,v,s,warn){ return '<div class="kpi'+(warn?' warn':'')+'"><div class="l">'+l+'</div><div class="v">'+v+'</div><div class="s">'+(s||'&nbsp;')+'</div></div>'; }
 function ev(cls,tag,room,det){ return '<div class="ev"><span class="tag '+cls+'">'+tag+'</span><span class="room">'+room+'</span><span class="det">'+det+'</span></div>'; }
 
@@ -395,7 +398,7 @@ function timeline(D, live, t, CO, CI, nd){
       const x0 = Math.max(X(a), L), x1 = Math.min(X(d), W-R);
       if (x1 <= x0) return;
       s += '<rect x="'+x0+'" y="'+(y+6)+'" width="'+(x1-x0)+'" height="'+(rowH-16)+'" rx="7" fill="'+chColor(b.ch)+'" opacity="0.9"/>';
-      const lab = b.nm + ' · ' + b.ppl + '名 · ' + b.n + '泊（' + mdw(b.arr) + '〜' + mdw(b.dep) + '）';
+      const lab = b.nm + ' · ' + pplM(b) + ' · ' + b.n + '泊（' + mdw(b.arr) + '〜' + mdw(b.dep) + '）';
       s += '<clipPath id="c'+b.id+'"><rect x="'+x0+'" y="'+y+'" width="'+(x1-x0-6)+'" height="'+rowH+'"/></clipPath>';
       s += '<text x="'+(x0+8)+'" y="'+(y+rowH/2+3)+'" font-size="12" fill="#fff" clip-path="url(#c'+b.id+')">'+esc(lab)+'</text>';
       // 1週間表示では長い帯の途中にも名前を繰り返す（横スクロールしても誰か分かるように）
