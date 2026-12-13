@@ -315,8 +315,8 @@ function viewToday(){
 
   // タイムライン
   const nd = S.tlDays === 9 ? 9 : 3;
-  const tlBtn = '<span class="seg" id="tldays" style="float:right;font-size:12px">'+[[3,'3日'],[9,'1週間先まで']].map(([v,l])=>'<button data-d="'+v+'"'+(nd===v?' class="on"':'')+'>'+l+'</button>').join('')+'</span>';
-  let tl = '<div class="card"><h2>'+(nd===3?'昨日・今日・明日':'昨日から1週間先まで')+'のタイムライン'+tlBtn+'</h2>'+ (()=>{ const ys=groupYs(D.rooms, 34, 70, 16); if (nd===3) return wideNames(timeline(D, live, t, CO, CI, 3), 1000, 'tlx', D.rooms, ys, 23, ys.end+8); const vw = tlW(nd), mw = Math.round(vw * (MOB() ? 0.83 : 1)); return wideNames(timeline(D, live, t, CO, CI, nd), mw, 'tlx', D.rooms, ys, 23, ys.end+8, true, vw); })() +
+  const tlBtn = '<span class="seg" id="tldays" style="font-size:12px;flex:none">'+[[3,'3日'],[9,'1週間先まで']].map(([v,l])=>'<button data-d="'+v+'"'+(nd===v?' class="on"':'')+'>'+l+'</button>').join('')+'</span>';
+  let tl = '<div class="card"><h2 style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">'+(nd===3?'昨日・今日・明日':'昨日から1週間先まで')+'のタイムライン'+tlBtn+'</h2><div style="clear:both"></div>'+ (()=>{ const ys=groupYs(D.rooms, 34, 70, 16); if (nd===3) return wideNames(timeline(D, live, t, CO, CI, 3), 1000, 'tlx', D.rooms, ys, 23, ys.end+8); const vw = tlW(nd), mw = Math.round(vw * (MOB() ? 0.83 : 1)); return wideNames(timeline(D, live, t, CO, CI, nd), mw, 'tlx', D.rooms, ys, 23, ys.end+8, true, vw); })() +
     '<div class="legend"><span><i style="background:var(--ab)"></i>Airbnb</span><span><i style="background:var(--bk)"></i>Booking.com</span><span><i style="background:var(--dr)"></i>直接</span><span><i style="background:var(--clean)"></i>清掃（チェックアウト'+D.cout+'〜チェックイン'+D.cin+'）</span><span><i style="background:var(--warn)"></i>同日チェックインあり</span><span style="color:#8a6d00">┆ 点線と茶色の文字＝名簿・メッセージ上の予定時刻（参考。正確とは限らない）</span><span style="color:#7b3fb3">┆ 紫＝荷物を置きに来る時間（参考）</span></div></div>';
 
   // 3日分のリスト（PCもスマホも昨日・今日・明日の順で、タイムラインの下）
