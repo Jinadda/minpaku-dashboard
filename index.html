@@ -398,6 +398,8 @@ function timeline(D, live, t, CO, CI, nd){
       const lab = b.nm + ' · ' + b.ppl + '名 · ' + b.n + '泊（' + mdw(b.arr) + '〜' + mdw(b.dep) + '）';
       s += '<clipPath id="c'+b.id+'"><rect x="'+x0+'" y="'+y+'" width="'+(x1-x0-6)+'" height="'+rowH+'"/></clipPath>';
       s += '<text x="'+(x0+8)+'" y="'+(y+rowH/2+3)+'" font-size="12" fill="#fff" clip-path="url(#c'+b.id+')">'+esc(lab)+'</text>';
+      // 1週間表示では長い帯の途中にも名前を繰り返す（横スクロールしても誰か分かるように）
+      if (nd > 3) { let last = x0; for (let dd = Math.ceil(a/24); dd*24 < d; dd++) { const xx = X(dd*24); if (xx - last >= 300 && x1 - xx >= 120) { s += '<text x="'+(xx+8)+'" y="'+(y+rowH/2+3)+'" font-size="12" fill="#fff" opacity="0.85" clip-path="url(#c'+b.id+')">'+esc(lab)+'</text>'; last = xx; } } }
       // 予定時刻（参考）：点線と小さな文字
       const plan = (p, base, isOut) => {
         const hr = planHour(p, base); const lx = isOut ? X(b.d*24+CO) : X(b.a*24+CI);
