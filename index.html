@@ -108,6 +108,7 @@ td.fut{color:#4a5a8a}
 <script>
 /* ========== 基本 ========== */
 const S = { tab:'today', data:null, from:null, to:null, basis:'night', rooms:null, heat:'gp', pplan:'cat' };
+try { if (localStorage.getItem('mdash_tldays') === '9') S.tlDays = 9; } catch(e) {}
 const $ = (s, e=document) => e.querySelector(s);
 const yen = n => (n<0?'-':'') + '¥' + Math.round(Math.abs(n)).toLocaleString('ja-JP');
 const yk = n => (n<0?'-':'') + (Math.abs(n)>=1e6 ? (Math.abs(n)/1e4).toFixed(0)+'万' : Math.round(Math.abs(n)/1000).toLocaleString()+'千');
@@ -128,9 +129,9 @@ const MOB = () => window.matchMedia('(max-width:700px)').matches;
 /** スマホでは横に長い図を横スクロールにして、文字が小さくなりすぎないようにする */
 const wide = (svg, minW, id) => MOB() ? '<div class="sxhint">← 横にスクロールできます →</div><div class="sx"'+(id?' id="'+id+'"':'')+'><div style="min-width:'+minW+'px">'+svg+'</div></div>' : svg;
 /** スマホの横スクロール図で、左端に部屋名を固定表示する（スクロールしても部屋が分かるように） */
-const wideNames = (svg, minW, id, rooms, ys, c, H) => {
-  if (!MOB()) return svg;
-  const k = minW / 1200;
+const wideNames = (svg, minW, id, rooms, ys, c, H, force, vbW) => {
+  if (!MOB() && !force) return svg;
+  const k = minW / (vbW || 1200);
   const names = '<div style="position:sticky;left:0;z-index:2;flex:none;width:56px;margin-right:-56px;height:'+(H*k)+'px;background:linear-gradient(90deg,rgba(255,255,255,.96) 75%,rgba(255,255,255,0))">'+
     rooms.map((r,i)=>'<div style="position:absolute;left:3px;top:'+((ys[i]+c)*k-8)+'px;font-size:11px;font-weight:700;white-space:nowrap">'+r.name+'</div>').join('')+'</div>';
   return '<div class="sxhint">← 横にスクロールできます →</div><div class="sx"'+(id?' id="'+id+'"':'')+'><div style="display:flex;min-width:'+minW+'px">'+names+'<div style="flex:1;min-width:'+minW+'px">'+svg+'</div></div></div>';
@@ -276,7 +277,7 @@ function render(){
   if (S.tab==='pace') m.innerHTML = viewPace();
   bind();
   const x = document.getElementById('tlx');
-  if (x && window.__nowFrac != null) x.scrollLeft = Math.max(0, x.scrollWidth * window.__nowFrac - x.clientWidth / 2);
+  if (x && window.__nowFrac != null) x.scrollLeft = Math.max(0, x.scrollWidth * window.__nowFrac - x.clientWidth * (S.tlDays === 9 && !MOB() ? 0.25 : 0.5));
 }
 let __mob = MOB();
 window.addEventListener('resize', () => { if (MOB() !== __mob) { __mob = MOB(); render(); } });
@@ -313,7 +314,9 @@ function viewToday(){
     '</div>';
 
   // タイムライン
-  let tl = '<div class="card"><h2>昨日・今日・明日のタイムライン</h2>'+ (()=>{ const ys=groupYs(D.rooms, 34, 70, 16); return wideNames(timeline(D, live, t, CO, CI), 1000, 'tlx', D.rooms, ys, 23, ys.end+8); })() +
+  const nd = S.tlDays === 9 ? 9 : 3;
+  const tlBtn = '<span class="seg" id="tldays" style="float:right;font-size:12px">'+[[3,'3日'],[9,'1週間先まで']].map(([v,l])=>'<button data-d="'+v+'"'+(nd===v?' class="on"':'')+'>'+l+'</button>').join('')+'</span>';
+  let tl = '<div class="card"><h2>'+(nd===3?'昨日・今日・明日':'昨日から1週間先まで')+'のタイムライン'+tlBtn+'</h2>'+ (()=>{ const ys=groupYs(D.rooms, 34, 70, 16); if (nd===3) return wideNames(timeline(D, live, t, CO, CI, 3), 1000, 'tlx', D.rooms, ys, 23, ys.end+8); const vw = tlW(nd), mw = Math.round(vw * (MOB() ? 0.83 : 1)); return wideNames(timeline(D, live, t, CO, CI, nd), mw, 'tlx', D.rooms, ys, 23, ys.end+8, true, vw); })() +
     '<div class="legend"><span><i style="background:var(--ab)"></i>Airbnb</span><span><i style="background:var(--bk)"></i>Booking.com</span><span><i style="background:var(--dr)"></i>直接</span><span><i style="background:var(--clean)"></i>清掃（チェックアウト'+D.cout+'〜チェックイン'+D.cin+'）</span><span><i style="background:var(--warn)"></i>同日チェックインあり</span><span style="color:#8a6d00">┆ 点線と茶色の文字＝名簿・メッセージ上の予定時刻（参考。正確とは限らない）</span><span style="color:#7b3fb3">┆ 紫＝荷物を置きに来る時間（参考）</span></div></div>';
 
   // 3日分のリスト（PCもスマホも昨日・今日・明日の順で、タイムラインの下）
@@ -333,7 +336,7 @@ function viewToday(){
 
   // 2週間の見通し
   h += '<div class="card"><h2>今後2週間</h2>'+ (()=>{ const ys=groupYs(D.rooms, 26, 26, 12); return wideNames(gantt(D, live, t, 14), 900, null, D.rooms, ys, 13, ys.end+4); })() + '</div>';
-  window.__nowFrac = ((Date.now()/DAY + 9/24) - (t-1)) / 3;  // タイムラインの中で今がどのあたりか（0〜1）
+  window.__nowFrac = ((Date.now()/DAY + 9/24) - (t-1)) / nd;  // タイムラインの中で今がどのあたりか（0〜1）
   return h;
 }
 /** 予定時刻の短い表示：「23:30（名簿）」 */
@@ -368,22 +371,25 @@ function groupYs(rooms, top, rowH, gap){
   return ys;
 }
 
-function timeline(D, live, t, CO, CI){
-  const W=1200, L=96, R=10, top=34, rowH=46, ys=groupYs(D.rooms, top, 70, 16), H=ys.end+8;
-  const t0 = (t-1)*24, span = 72, X = h => L + (h - t0)/span*(W-L-R);
+/** タイムラインの横幅（viewBox）。3日で1200、1週間表示は1日あたり同じ幅のまま横に伸ばす */
+function tlW(nd){ return nd === 3 ? 1200 : 96 + 10 + 330*nd; }
+function timeline(D, live, t, CO, CI, nd){
+  nd = nd || 3;
+  const W=tlW(nd), L=96, R=10, top=34, rowH=46, ys=groupYs(D.rooms, top, 70, 16), H=ys.end+8;
+  const t0 = (t-1)*24, span = 24*nd, X = h => L + (h - t0)/span*(W-L-R), tE = t+nd-2;
   let s = '<svg viewBox="0 0 '+W+' '+H+'" width="100%" style="display:block">';
   // 日の帯
-  for (let i=0;i<3;i++){
+  for (let i=0;i<nd;i++){
     const x0=X((t-1+i)*24), x1=X((t+i)*24);
-    s += '<rect x="'+x0+'" y="'+(top-6)+'" width="'+(x1-x0)+'" height="'+(H-top)+'" fill="'+(i===1?'#f3f5fd':(i%2?'#fff':'#fbfaf8'))+'"/>';
-    s += '<text x="'+(x0+6)+'" y="18" font-size="13" font-weight="700" fill="'+(i===1?'#3b5bdb':'#6b6f76')+'">'+['昨日','今日','明日'][i]+' '+mdw(ds(t-1+i))+'</text>';
+    s += '<rect x="'+x0+'" y="'+(top-6)+'" width="'+(x1-x0)+'" height="'+(H-top)+'" fill="'+(i===1?'#f3f5fd':((t-1+i)%2?'#fff':'#fbfaf8'))+'"/>';
+    s += '<text x="'+(x0+6)+'" y="18" font-size="13" font-weight="700" fill="'+(i===1?'#3b5bdb':'#6b6f76')+'">'+(['昨日','今日','明日'][i]||'')+(i<3?' ':'')+mdw(ds(t-1+i))+'</text>';
     [CO, 12, CI, 20].forEach(hh=>{ const x=X((t-1+i)*24+hh); s+='<line x1="'+x+'" x2="'+x+'" y1="'+(top-6)+'" y2="'+H+'" stroke="#e9e7e1" stroke-dasharray="2 3"/>'; s+='<text x="'+(x+2)+'" y="'+(top-9)+'" font-size="9" fill="#a5a8ad">'+hh+'時</text>'; });
   }
   D.rooms.forEach((r,ri)=>{
     const y = ys[ri];
     s += '<text x="8" y="'+(y+rowH/2+4)+'" font-size="13" font-weight="700" fill="#1f2328">'+r.name+'</text>';
     s += '<line x1="'+L+'" x2="'+(W-R)+'" y1="'+(y+68)+'" y2="'+(y+68)+'" stroke="#eeece6"/>';
-    const bs = live.filter(b=>b.room===r.id && b.d>=t-1 && b.a<=t+1);
+    const bs = live.filter(b=>b.room===r.id && b.d>=t-1 && b.a<=tE);
     bs.forEach(b=>{
       const a = b.a*24+CI, d = b.d*24+CO;
       const x0 = Math.max(X(a), L), x1 = Math.min(X(d), W-R);
@@ -401,11 +407,11 @@ function timeline(D, live, t, CO, CI){
         s += '<text x="'+(isOut ? lx-4 : lx+4)+'" y="'+(y+rowH+6)+'" font-size="10" fill="#8a6d00" text-anchor="'+(isOut ? (end?'end':'start') : (end?'end':'start'))+'"><title>'+esc(p)+'</title>'+esc(txt)+'</text>';
       };
       const op = D.outPlan[r.id+'|'+b.dep], ip = D.inPlan[r.id+'|'+b.arr];
-      if (op && b.d>=t-1 && b.d<=t+1) plan(op, b.d, true);
-      if (ip && b.a>=t-1 && b.a<=t+1) plan(ip, b.a, false);
+      if (op && b.d>=t-1 && b.d<=tE) plan(op, b.d, true);
+      if (ip && b.a>=t-1 && b.a<=tE) plan(ip, b.a, false);
       // 荷物を置きに来る時間（参考）：紫の点線と🧳の文字（2段目）
       const bg = D.inBag[r.id+'|'+b.arr];
-      if (bg && b.a>=t-1 && b.a<=t+1) {
+      if (bg && b.a>=t-1 && b.a<=tE) {
         const hr = /未確定|質問/.test(bg) ? null : planHour(bg, b.a); const lx = X(b.a*24+CI);
         const bx = (hr != null && hr >= t0 && hr <= t0+span) ? X(hr) : lx;
         if (hr != null && hr >= t0 && hr <= t0+span) s += '<line x1="'+bx+'" x2="'+bx+'" y1="'+(y+2)+'" y2="'+(y+rowH-6)+'" stroke="#7b3fb3" stroke-width="2" stroke-dasharray="2 2"><title>'+esc('荷物 '+bg)+'</title></line>';
@@ -413,7 +419,7 @@ function timeline(D, live, t, CO, CI){
         s += '<text x="'+(endA ? bx-4 : bx+4)+'" y="'+(y+rowH+18)+'" font-size="10" fill="#7b3fb3" text-anchor="'+(endA?'end':'start')+'"><title>'+esc(bg)+'</title>🧳'+esc(bagShort(bg))+'（参考）</text>';
       }
       // 清掃の枠
-      if (b.d>=t-1 && b.d<=t+1){
+      if (b.d>=t-1 && b.d<=tE){
         const same = live.some(n=>n.room===r.id && n.a===b.d);
         const c0 = X(b.d*24+CO), c1 = X(b.d*24+CI);
         s += '<rect x="'+c0+'" y="'+(y+6)+'" width="'+(c1-c0)+'" height="'+(rowH-16)+'" rx="5" fill="var(--clean)" '+(same?'stroke="var(--warn)" stroke-width="3"':'')+'/>';
@@ -674,6 +680,7 @@ function viewPace(){
 
 /* ========== イベント ========== */
 function bind(){
+  const td=$('#tldays'); if (td) td.onclick = e => { const b=e.target.closest('button'); if(!b) return; S.tlDays=Number(b.dataset.d); try { localStorage.setItem('mdash_tldays', String(S.tlDays)); } catch(e) {} render(); };
   const f=$('#from'), to=$('#to');
   if (f) f.onchange = () => { S.from=f.value; if (S.from>S.to) S.to=S.from; render(); };
   if (to) to.onchange = () => { S.to=to.value; if (S.from>S.to) S.from=S.to; render(); };
