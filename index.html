@@ -114,6 +114,10 @@ td.fut{color:#4a5a8a}
 .mtb .ok{border-color:var(--good);color:var(--good);font-weight:700}
 .mtb .arm{background:var(--warn);border-color:var(--warn);color:#fff}
 .mted{grid-column:1/-1}
+.mt input[type=date]{font:inherit;font-size:16px;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:#fff;color:var(--ink);min-height:42px}
+.mtrp{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:0 12px;max-width:420px}
+.mtrp>div{min-width:0}.mtrp input[type=date]{width:100%}
+.mti small.late{color:var(--warn);font-weight:700}
 .mt details summary{cursor:pointer;color:var(--sub);padding:4px 0}
 @media (max-width:700px){.mti{grid-template-columns:minmax(0,1fr)}.mtb .btn{padding:7px 12px;font-size:13px}}
 </style>
@@ -717,7 +721,7 @@ function viewPace(){
 const MT_AREAS = [['渋谷',['渋谷101','渋谷102','渋谷201','渋谷202','渋谷共通']],['新橋',['新橋101','新橋301','新橋2号']],['高円寺',['高円寺']],['共通',['全物件共通']]];
 const MT_ROOMS = MT_AREAS.flatMap(a=>a[1]);
 const MT_GUEST = MT_ROOMS.filter(r=>!/共通/.test(r));
-const MTS = {tasks:null, area:'', open:false, rooms:new Set(), title:'', memo:'', id:'', edit:null, arm:'', busy:'', err:'', msg:'', doneOpen:false};
+const MTS = {tasks:null, area:'', open:false, rooms:new Set(), title:'', memo:'', id:'', edit:null, arm:'', busy:'', err:'', msg:'', doneOpen:false, every:0, due:'', planOpen:false};
 function mtSend(q){
   const k = getKey();
   if (!k) { MTS.err = '合言葉の入ったURL（末尾が #k=…）から開いてください。'; mtDraw(); return Promise.resolve(false); }
@@ -736,12 +740,22 @@ function mtDraw(){
   if (id && /^mt/.test(id)) { const x = document.getElementById(id); if (x) { x.focus(); try { if (pos!=null) x.setSelectionRange(pos,pos); } catch(e) {} } }
 }
 const mtAge = s => { const n = dn(todayStr()) - dn(s.slice(0,10)); return n>0 ? '（'+n+'日前）' : '（今日）'; };
+/* くり返し：予定日の2週間前から一覧に出し、それまでは「これからの予定」に置く */
+const MT_EVERY = [1,2,3,6,12], MT_AHEAD = 14;
+const mtEv = n => n===12 ? '1年ごと' : n+'か月ごと';
+const mtLeft = t => t.due ? dn(t.due) - dn(todayStr()) : 0;
+const mtSoon = t => !t.every || mtLeft(t) <= MT_AHEAD;
+const mtYmd = s => { const p = s.split('-'); return (p[0]===todayStr().slice(0,4) ? '' : p[0]+'/')+Number(p[1])+'/'+Number(p[2]); };
+const mtRpt = t => { const n = mtLeft(t); return '<small'+(n<0?' class="late"':'')+'>🔁 '+mtEv(t.every)+(t.due?'　予定 '+esc(mtYmd(t.due))+(n<0?'（'+(-n)+'日過ぎています）':n===0?'（今日）':'（あと'+n+'日）'):'')+'</small>'; };
+const mtRptForm = (p,x) => '<div class="mtrp"><div><label class="fl" for="'+p+'every">くり返し</label><select id="'+p+'every"><option value="0">なし</option>'+MT_EVERY.map(n=>'<option value="'+n+'"'+(n===x.every?' selected':'')+'>'+mtEv(n)+'</option>').join('')+'</select></div>'+
+  (x.every?'<div><label class="fl" for="'+p+'due">'+(p==='mt'?'初回の日付':'次の予定日')+'</label><input type="date" id="'+p+'due" value="'+esc(x.due)+'"></div>':'')+'</div>'+
+  (x.every?'<div class="note" style="margin-top:6px">予定日の2週間前から一覧に出ます。「完了」を押すと、その日から'+(x.every===12?'1年':x.every+'か月')+'後に次の回が入ります。</div>':'');
 const mtMd = s => { const p = s.slice(0,10).split('-'); return p.length===3 ? Number(p[1])+'/'+Number(p[2]) : s; };
 function viewMaint(){
   const T = MTS.tasks, busy = !!MTS.busy;
   let h = '<div class="mt">';
   if (MTS.err) h += '<div class="card mterr" role="alert">'+esc(MTS.err)+'</div>';
-  const openN = rs => T ? T.filter(t=>!t.done && rs.includes(t.room)).length : 0;
+  const openN = rs => T ? T.filter(t=>!t.done && mtSoon(t) && rs.includes(t.room)).length : 0;
   h += '<div class="mtbar"><div class="seg">'+[['','すべて',MT_ROOMS]].concat(MT_AREAS.map(a=>[a[0],a[0],a[1]])).map(a=>'<button data-mt="area" data-v="'+a[0]+'" class="'+(MTS.area===a[0]?'on':'')+'">'+a[1]+(T?' '+openN(a[2]):'')+'</button>').join('')+'</div>'+
     (MTS.open?'':'<button class="btn pri" data-mt="open">＋ やることを追加</button>')+'</div>';
   if (MTS.msg) h += '<div class="note" role="status" style="margin:0 0 10px">'+esc(MTS.msg)+'</div>';
@@ -750,26 +764,28 @@ function viewMaint(){
     h += '<form class="card" id="mtform"><h2>やることを追加</h2><span class="fl">部屋（いくつでも選べます）</span><div class="chips">'+MT_ROOMS.map(chip).join('')+
       '<button type="button" class="chip q" data-mt="allrooms">全8室を選ぶ</button></div>'+
       '<label class="fl" for="mttitle">やること</label><input type="text" id="mttitle" maxlength="120" placeholder="例：浴室の換気扇が異音" value="'+esc(MTS.title)+'">'+
-      '<label class="fl" for="mtmemo">メモ（なくてもよい）</label><textarea id="mtmemo" maxlength="2000" placeholder="部品の型番、買う物、ゲストからの指摘など">'+esc(MTS.memo)+'</textarea>'+
+      '<label class="fl" for="mtmemo">メモ（なくてもよい）</label><textarea id="mtmemo" maxlength="2000" placeholder="部品の型番、買う物、ゲストからの指摘など">'+esc(MTS.memo)+'</textarea>'+mtRptForm('mt',MTS)+
       '<div class="mtact"><button class="btn pri" type="submit"'+(busy?' disabled':'')+'>'+(MTS.busy==='add'?'追加中…':'追加する'+(MTS.rooms.size>1?'（'+MTS.rooms.size+'件）':''))+'</button><button class="btn" type="button" data-mt="close">閉じる</button></div></form>';
   }
   if (!T) return h + (MTS.err?'':'<div class="loading">読み込み中…</div>') + '</div>';
   const rooms = MTS.area ? MT_AREAS.find(a=>a[0]===MTS.area)[1] : MT_ROOMS;
-  const item = t => {
+  const item = (t,withRoom) => {
     if (MTS.edit && MTS.edit.id===t.id) { const e = MTS.edit;
       return '<div class="mti"><form class="mted" id="mtedit"><label class="fl" for="mteroom" style="margin-top:0">部屋</label><select id="mteroom">'+MT_ROOMS.map(r=>'<option'+(r===e.room?' selected':'')+'>'+r+'</option>').join('')+'</select>'+
-        '<label class="fl" for="mtetitle">やること</label><input type="text" id="mtetitle" maxlength="120" value="'+esc(e.title)+'"><label class="fl" for="mtememo">メモ</label><textarea id="mtememo" maxlength="2000">'+esc(e.memo)+'</textarea>'+
+        '<label class="fl" for="mtetitle">やること</label><input type="text" id="mtetitle" maxlength="120" value="'+esc(e.title)+'"><label class="fl" for="mtememo">メモ</label><textarea id="mtememo" maxlength="2000">'+esc(e.memo)+'</textarea>'+mtRptForm('mte',e)+
         '<div class="mtact"><button class="btn pri" type="submit"'+(busy?' disabled':'')+'>'+(MTS.busy===t.id?'保存中…':'保存する')+'</button><button class="btn" type="button" data-mt="cancel">やめる</button></div></form></div>'; }
     const d = busy?' disabled':'', b = (a,l,c) => '<button class="btn '+(c||'')+'" data-mt="'+a+'" data-id="'+esc(t.id)+'"'+d+'>'+l+'</button>';
-    return '<div class="mti"><div><b>'+esc(t.title)+'</b>'+(t.memo?'<p>'+esc(t.memo)+'</p>':'')+'<small>'+esc(mtMd(t.at))+' 追加'+esc(mtAge(t.at))+'</small></div><div class="mtb">'+
-      b('done', MTS.busy===t.id?'保存中…':'完了','ok')+b('edit','編集')+(MTS.arm===t.id?b('del','本当に削除','arm'):b('arm','削除'))+'</div></div>'; };
+    return '<div class="mti"><div><b>'+(withRoom===true?esc(t.room)+'　':'')+esc(t.title)+'</b>'+(t.memo?'<p>'+esc(t.memo)+'</p>':'')+(t.every?mtRpt(t):'<small>'+esc(mtMd(t.at))+' 追加'+esc(mtAge(t.at))+'</small>')+'</div><div class="mtb">'+
+      b('done', MTS.busy===t.id?'保存中…':'完了','ok')+b('edit','編集')+(MTS.arm===t.id?b('del',t.every?'くり返しごと削除':'本当に削除','arm'):b('arm','削除'))+'</div></div>'; };
   let any = false;
   rooms.forEach(r=>{
-    const L = T.filter(t=>!t.done && t.room===r).sort((a,b)=>a.at<b.at?-1:a.at>b.at?1:0);
+    const L = T.filter(t=>!t.done && t.room===r && mtSoon(t)).sort((a,b)=>(b.every&&mtLeft(b)<0?1:0)-(a.every&&mtLeft(a)<0?1:0) || (a.at<b.at?-1:a.at>b.at?1:0));
     if (!L.length) return; any = true;
-    h += '<div class="card"><h2>'+r+'<small>'+L.length+'件</small></h2>'+L.map(item).join('')+'</div>';
+    h += '<div class="card"><h2>'+r+'<small>'+L.length+'件</small></h2>'+L.map(t=>item(t)).join('')+'</div>';
   });
   if (!any) h += '<div class="card empty">未完了のものはありません。</div>';
+  const pl = T.filter(t=>!t.done && rooms.includes(t.room) && !mtSoon(t)).sort((a,b)=>a.due<b.due?-1:a.due>b.due?1:MT_ROOMS.indexOf(a.room)-MT_ROOMS.indexOf(b.room));
+  if (pl.length) h += '<details class="card" id="mtplan"'+(MTS.planOpen?' open':'')+'><summary>🔁 これからの予定（'+pl.length+'件・次は '+esc(mtYmd(pl[0].due))+'）</summary>'+pl.map(t=>item(t,true)).join('')+'</details>';
   const dn_ = T.filter(t=>t.done && rooms.includes(t.room)).sort((a,b)=>a.doneAt<b.doneAt?1:a.doneAt>b.doneAt?-1:0);
   if (dn_.length) h += '<details class="card" id="mtdone"'+(MTS.doneOpen?' open':'')+'><summary>完了したもの（'+dn_.length+'件）</summary>'+dn_.map(t=>'<div class="mti"><div><b style="font-weight:400">'+esc(t.room)+'　'+esc(t.title)+'</b><small>'+esc(mtMd(t.doneAt))+' 完了</small></div><div class="mtb"><button class="btn" data-mt="undo" data-id="'+esc(t.id)+'"'+(busy?' disabled':'')+'>戻す</button></div></div>').join('')+'</details>';
   return h + '</div>';
@@ -783,34 +799,42 @@ $('#main').addEventListener('click', e => {
   else if (a==='close') MTS.open = false;
   else if (a==='room') { MTS.rooms.has(v) ? MTS.rooms.delete(v) : MTS.rooms.add(v); MTS.id=''; }
   else if (a==='allrooms') { MTS.rooms = new Set(MT_GUEST); MTS.id=''; }
-  else if (a==='edit') { const t = MTS.tasks.find(x=>x.id===id); MTS.edit = {id, room:t.room, title:t.title, memo:t.memo}; }
+  else if (a==='edit') { const t = MTS.tasks.find(x=>x.id===id); MTS.edit = {id, room:t.room, title:t.title, memo:t.memo, every:t.every||0, due:t.due||''}; }
   else if (a==='cancel') MTS.edit = null;
   else if (a==='arm') { MTS.arm = id; setTimeout(()=>{ if (MTS.arm===id) { MTS.arm=''; mtDraw(); } }, 4000); }
-  else if (a==='done' || a==='undo' || a==='del') { MTS.arm=''; mtSend({action:a, id}); return; }
+  else if (a==='done' || a==='undo' || a==='del') { MTS.arm='';
+    const t = MTS.tasks.find(x=>x.id===id);
+    mtSend({action:a, id}).then(ok=>{ if (!ok || a!=='done' || !t || !t.every) return;
+      const m = id.match(/^(.*)~(\d+)$/), nx = MTS.tasks.find(x=>x.id===(m?m[1]+'~'+(Number(m[2])+1):id+'~1') && !x.done);
+      if (nx) { MTS.msg = '完了にしました：'+t.room+'　'+t.title+'。次は '+mtYmd(nx.due)+' です。'; mtDraw(); } });
+    return; }
   mtDraw();
 });
 $('#main').addEventListener('input', e => {
   const x = e.target, E = MTS.edit;
   if (x.id==='mttitle') { MTS.title = x.value; MTS.id=''; } else if (x.id==='mtmemo') { MTS.memo = x.value; MTS.id=''; }
   else if (E && x.id==='mteroom') E.room = x.value; else if (E && x.id==='mtetitle') E.title = x.value; else if (E && x.id==='mtememo') E.memo = x.value;
+  else if (x.id==='mtdue') { MTS.due = x.value; MTS.id=''; } else if (E && x.id==='mtedue') E.due = x.value;
+  else if (x.id==='mtevery' || (E && x.id==='mteevery')) { const o = x.id==='mtevery' ? MTS : E; o.every = Number(x.value); if (o===MTS) MTS.id=''; if (o.every && !o.due) o.due = todayStr(); mtDraw(); }
 });
-$('#main').addEventListener('toggle', e => { if (e.target.id==='mtdone') MTS.doneOpen = e.target.open; }, true);
+$('#main').addEventListener('toggle', e => { if (e.target.id==='mtdone') MTS.doneOpen = e.target.open; if (e.target.id==='mtplan') MTS.planOpen = e.target.open; }, true);
 $('#main').addEventListener('submit', e => {
   if (e.target.id!=='mtform' && e.target.id!=='mtedit') return;
   e.preventDefault(); if (MTS.busy) return;
   if (e.target.id==='mtedit') {
     const q = {action:'edit', ...MTS.edit};
+    if (q.every && !q.due) { MTS.err='予定日を入れてください。'; mtDraw(); return; }
     if (!q.title.trim()) { MTS.err='やることを入れてください。'; mtDraw(); return; }
     mtSend(q).then(ok=>{ if (ok) { MTS.edit=null; mtDraw(); } }); return;
   }
   const rooms = [...MTS.rooms], title = MTS.title.trim();
-  if (!rooms.length || !title) { MTS.err = !rooms.length ? '部屋を選んでください。' : 'やることを入れてください。'; mtDraw(); window.scrollTo(0,0); return; }
+  if (!rooms.length || !title || (MTS.every && !MTS.due)) { MTS.err = !rooms.length ? '部屋を選んでください。' : !title ? 'やることを入れてください。' : '初回の日付を入れてください。'; mtDraw(); window.scrollTo(0,0); return; }
   // 同じ内容を送り直しても二重に入らないように、番号を付けて送る
   if (!MTS.id) MTS.id = Date.now().toString(36)+Math.random().toString(36).slice(2,8);
-  mtSend({action:'add', id:MTS.id, rooms, title, memo:MTS.memo}).then(ok=>{
+  mtSend({action:'add', id:MTS.id, rooms, title, memo:MTS.memo, every:MTS.every, due:MTS.every?MTS.due:''}).then(ok=>{
     if (!ok) return;
-    MTS.msg = '追加しました：'+title+'（'+(rooms.length>3?rooms.length+'室':rooms.join('、'))+'）';
-    MTS.title=''; MTS.memo=''; MTS.id=''; MTS.rooms=new Set(); mtDraw();
+    MTS.msg = '追加しました：'+title+'（'+(rooms.length>3?rooms.length+'室':rooms.join('、'))+(MTS.every?'・'+mtEv(MTS.every)+'・初回 '+mtYmd(MTS.due):'')+'）';
+    MTS.every=0; MTS.due=''; MTS.title=''; MTS.memo=''; MTS.id=''; MTS.rooms=new Set(); mtDraw();
   });
 });
 
