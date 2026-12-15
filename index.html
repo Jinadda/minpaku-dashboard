@@ -90,6 +90,32 @@ td.fut{color:#4a5a8a}
   .sxhint{display:block}
 }
 .sxhint{display:none;font-size:11px;color:var(--sub);margin:-4px 0 6px}
+/* メンテナンス */
+.mt{max-width:860px}
+.mtbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;margin-bottom:12px}
+.mt .pri{background:var(--ink);color:#fff;border-color:var(--ink);font-weight:700;padding:9px 16px;font-size:14px}
+.mt button:disabled{opacity:.5;cursor:default}
+.mt .fl{display:block;font-size:12px;color:var(--sub);margin:12px 0 5px}
+.mt input[type=text],.mt textarea,.mt .card select{width:100%;font:inherit;font-size:16px;padding:9px 10px;border:1px solid var(--line);border-radius:8px;background:#fff;color:var(--ink)}
+.mt textarea{min-height:70px;resize:vertical}
+.mt .chip{padding:7px 12px;font-size:13px;color:var(--ink);font-family:inherit}
+.mt .chip.on{background:#eef1fb;border-color:#3b5bdb;color:#22337a;font-weight:700}
+.mt .chip.q{border-style:dashed;color:var(--sub)}
+.mtact{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px;align-items:center}
+.mterr{color:var(--warn);font-size:13px}
+.mt .card h2{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:4px}
+.mt .card h2 small{font-weight:400;font-size:12px;color:var(--sub)}
+.mti{border-top:1px solid var(--line);padding:11px 0;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;align-items:start}
+.mti b{display:block;overflow-wrap:anywhere;line-height:1.5}
+.mti p{margin:3px 0 0;color:var(--sub);font-size:13px;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.6}
+.mti small{color:var(--sub);font-size:12px;display:block;margin-top:3px}
+.mtb{display:flex;gap:6px}
+.mtb .btn{min-height:36px}
+.mtb .ok{border-color:var(--good);color:var(--good);font-weight:700}
+.mtb .arm{background:var(--warn);border-color:var(--warn);color:#fff}
+.mted{grid-column:1/-1}
+.mt details summary{cursor:pointer;color:var(--sub);padding:4px 0}
+@media (max-width:700px){.mti{grid-template-columns:minmax(0,1fr)}.mtb .btn{padding:7px 12px;font-size:13px}}
 </style>
 </head>
 <body>
@@ -100,6 +126,7 @@ td.fut{color:#4a5a8a}
     <button data-t="month">月別</button>
     <button data-t="channel">チャネル</button>
     <button data-t="pace">予約ペース</button>
+    <button data-t="maint">メンテナンス</button>
   </nav>
   <div class="meta"><span id="fetched"></span><button class="btn" id="reload">↻ 最新を取得</button></div>
 </header>
@@ -246,14 +273,14 @@ function load(force, retried){
   const k = getKey();
   if (!k) { $('#main').innerHTML = '<div class="loading">合言葉の入ったURL（末尾が #k=…）から開いてください。</div>'; return; }
   const btn = $('#reload'); if (btn) { btn.disabled = true; btn.textContent = force ? '取得中…' : '読み込み中…'; }
-  if (!S.data) $('#main').innerHTML = '<div class="loading">読み込み中…</div>';
+  if (!S.data && S.tab !== 'maint') $('#main').innerHTML = '<div class="loading">読み込み中…</div>';
   fetch(API + '?key=' + encodeURIComponent(k) + (force ? '&force=1' : ''), { credentials: 'omit' })
     .then(r => r.json())
     .then(d => { if (d.error) throw new Error(d.error === 'AUTH' ? '合言葉が違います' : d.error); okData(d); })
     .catch(e => {
       // 通信が一時的に切れることがあるので、1回だけ自動でやり直す
       if (!retried && !/合言葉/.test(String(e && e.message))) { setTimeout(() => load(force, true), 1500); return; }
-      $('#main').innerHTML = '<div class="loading">読み込みに失敗しました：' + esc(e && e.message || e) + '</div>';
+      if (S.tab !== 'maint') $('#main').innerHTML = '<div class="loading">読み込みに失敗しました：' + esc(e && e.message || e) + '</div>';
     })
     .finally(() => { if (btn) { btn.disabled = false; btn.textContent = '↻ 最新を取得'; } });
 }
@@ -263,14 +290,15 @@ function okData(raw){
   const t = new Date(raw.fetchedAt);
   $('#fetched').textContent = '取得 ' + t.toLocaleString('ja-JP',{timeZone:'Asia/Tokyo',month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'});
   if (!S.from){ const c=ym(todayStr()); S.from=ymAdd(c,-3); S.to=ymAdd(c,5); }
-  render();
+  if (S.tab !== 'maint') render();  // メンテナンスは予約データと関係ないので、入力中に描き直さない
 }
-if ($('#reload')) $('#reload').onclick = () => load(true);
-$('#nav').onclick = e => { const b=e.target.closest('button'); if(!b) return; S.tab=b.dataset.t; [...$('#nav').children].forEach(x=>x.classList.toggle('on',x===b)); render(); };
+if ($('#reload')) $('#reload').onclick = () => { if (S.tab === 'maint') mtSend({action:'list'}); else load(true); };
+$('#nav').onclick = e => { const b=e.target.closest('button'); if(!b) return; S.tab=b.dataset.t; [...$('#nav').children].forEach(x=>x.classList.toggle('on',x===b)); if (S.tab==='maint') mtSend({action:'list'}); render(); };
 
 function render(){
   const m = $('#main');
-  if (!S.data) return;
+  if (S.tab==='maint') { m.innerHTML = viewMaint(); return; }
+  if (!S.data) { m.innerHTML = '<div class="loading">読み込み中…</div>'; return; }
   if (S.tab==='today') m.innerHTML = viewToday();
   if (S.tab==='month') m.innerHTML = viewMonth();
   if (S.tab==='channel') m.innerHTML = viewChannel();
@@ -682,6 +710,109 @@ function viewPace(){
   h += '</table></div><div class="note">括弧内は前年同時点との差（ポイント）。前年に開業していなかった部屋は差を出しません。</div></div>';
   return h;
 }
+
+/* ========== メンテナンス ========== */
+/* 中身は民泊台帳の「メンテナンス」シート。読み書きはGASの doPost（合言葉は本文で送る）。
+   入力途中の文字は MTS に持ち、描き直しても消えないようにする */
+const MT_AREAS = [['渋谷',['渋谷101','渋谷102','渋谷201','渋谷202','渋谷共通']],['新橋',['新橋101','新橋301','新橋2号']],['高円寺',['高円寺']],['共通',['全物件共通']]];
+const MT_ROOMS = MT_AREAS.flatMap(a=>a[1]);
+const MT_GUEST = MT_ROOMS.filter(r=>!/共通/.test(r));
+const MTS = {tasks:null, area:'', open:false, rooms:new Set(), title:'', memo:'', id:'', edit:null, arm:'', busy:'', err:'', msg:'', doneOpen:false};
+function mtSend(q){
+  const k = getKey();
+  if (!k) { MTS.err = '合言葉の入ったURL（末尾が #k=…）から開いてください。'; mtDraw(); return Promise.resolve(false); }
+  MTS.busy = q.action==='add' ? 'add' : (q.id || q.action); MTS.err = ''; if (q.action!=='list') MTS.msg = ''; mtDraw();
+  return fetch(API, {method:'POST', credentials:'omit', headers:{'Content-Type':'text/plain;charset=utf-8'}, body:JSON.stringify({...q, key:k})})
+    .then(r=>r.json())
+    .then(d=>{ if (d.error) throw new Error(d.error==='AUTH'?'合言葉が違います':d.error); MTS.tasks = d.tasks; MTS.busy=''; return true; })
+    .catch(e=>{ MTS.busy=''; MTS.err = (q.action==='list'?'読み込めませんでした：':'保存できませんでした。もう一度押してください：')+(e && e.message || e); return false; })
+    .then(ok=>{ if (ok && q.action==='list') MTS.msg=''; mtDraw(); return ok; });
+}
+function mtDraw(){
+  if (S.tab!=='maint') return;
+  // 入力中の欄とカーソルの位置を保ったまま描き直す
+  const f = document.activeElement, id = f && f.id, pos = f && f.selectionStart;
+  render();
+  if (id && /^mt/.test(id)) { const x = document.getElementById(id); if (x) { x.focus(); try { if (pos!=null) x.setSelectionRange(pos,pos); } catch(e) {} } }
+}
+const mtAge = s => { const n = dn(todayStr()) - dn(s.slice(0,10)); return n>0 ? '（'+n+'日前）' : '（今日）'; };
+const mtMd = s => { const p = s.slice(0,10).split('-'); return p.length===3 ? Number(p[1])+'/'+Number(p[2]) : s; };
+function viewMaint(){
+  const T = MTS.tasks, busy = !!MTS.busy;
+  let h = '<div class="mt">';
+  if (MTS.err) h += '<div class="card mterr" role="alert">'+esc(MTS.err)+'</div>';
+  const openN = rs => T ? T.filter(t=>!t.done && rs.includes(t.room)).length : 0;
+  h += '<div class="mtbar"><div class="seg">'+[['','すべて',MT_ROOMS]].concat(MT_AREAS.map(a=>[a[0],a[0],a[1]])).map(a=>'<button data-mt="area" data-v="'+a[0]+'" class="'+(MTS.area===a[0]?'on':'')+'">'+a[1]+(T?' '+openN(a[2]):'')+'</button>').join('')+'</div>'+
+    (MTS.open?'':'<button class="btn pri" data-mt="open">＋ やることを追加</button>')+'</div>';
+  if (MTS.msg) h += '<div class="note" role="status" style="margin:0 0 10px">'+esc(MTS.msg)+'</div>';
+  if (MTS.open){
+    const chip = r => '<button type="button" class="chip '+(MTS.rooms.has(r)?'on':'')+'" aria-pressed="'+MTS.rooms.has(r)+'" data-mt="room" data-v="'+r+'">'+r+'</button>';
+    h += '<form class="card" id="mtform"><h2>やることを追加</h2><span class="fl">部屋（いくつでも選べます）</span><div class="chips">'+MT_ROOMS.map(chip).join('')+
+      '<button type="button" class="chip q" data-mt="allrooms">全8室を選ぶ</button></div>'+
+      '<label class="fl" for="mttitle">やること</label><input type="text" id="mttitle" maxlength="120" placeholder="例：浴室の換気扇が異音" value="'+esc(MTS.title)+'">'+
+      '<label class="fl" for="mtmemo">メモ（なくてもよい）</label><textarea id="mtmemo" maxlength="2000" placeholder="部品の型番、買う物、ゲストからの指摘など">'+esc(MTS.memo)+'</textarea>'+
+      '<div class="mtact"><button class="btn pri" type="submit"'+(busy?' disabled':'')+'>'+(MTS.busy==='add'?'追加中…':'追加する'+(MTS.rooms.size>1?'（'+MTS.rooms.size+'件）':''))+'</button><button class="btn" type="button" data-mt="close">閉じる</button></div></form>';
+  }
+  if (!T) return h + (MTS.err?'':'<div class="loading">読み込み中…</div>') + '</div>';
+  const rooms = MTS.area ? MT_AREAS.find(a=>a[0]===MTS.area)[1] : MT_ROOMS;
+  const item = t => {
+    if (MTS.edit && MTS.edit.id===t.id) { const e = MTS.edit;
+      return '<div class="mti"><form class="mted" id="mtedit"><label class="fl" for="mteroom" style="margin-top:0">部屋</label><select id="mteroom">'+MT_ROOMS.map(r=>'<option'+(r===e.room?' selected':'')+'>'+r+'</option>').join('')+'</select>'+
+        '<label class="fl" for="mtetitle">やること</label><input type="text" id="mtetitle" maxlength="120" value="'+esc(e.title)+'"><label class="fl" for="mtememo">メモ</label><textarea id="mtememo" maxlength="2000">'+esc(e.memo)+'</textarea>'+
+        '<div class="mtact"><button class="btn pri" type="submit"'+(busy?' disabled':'')+'>'+(MTS.busy===t.id?'保存中…':'保存する')+'</button><button class="btn" type="button" data-mt="cancel">やめる</button></div></form></div>'; }
+    const d = busy?' disabled':'', b = (a,l,c) => '<button class="btn '+(c||'')+'" data-mt="'+a+'" data-id="'+esc(t.id)+'"'+d+'>'+l+'</button>';
+    return '<div class="mti"><div><b>'+esc(t.title)+'</b>'+(t.memo?'<p>'+esc(t.memo)+'</p>':'')+'<small>'+esc(mtMd(t.at))+' 追加'+esc(mtAge(t.at))+'</small></div><div class="mtb">'+
+      b('done', MTS.busy===t.id?'保存中…':'完了','ok')+b('edit','編集')+(MTS.arm===t.id?b('del','本当に削除','arm'):b('arm','削除'))+'</div></div>'; };
+  let any = false;
+  rooms.forEach(r=>{
+    const L = T.filter(t=>!t.done && t.room===r).sort((a,b)=>a.at<b.at?-1:a.at>b.at?1:0);
+    if (!L.length) return; any = true;
+    h += '<div class="card"><h2>'+r+'<small>'+L.length+'件</small></h2>'+L.map(item).join('')+'</div>';
+  });
+  if (!any) h += '<div class="card empty">未完了のものはありません。</div>';
+  const dn_ = T.filter(t=>t.done && rooms.includes(t.room)).sort((a,b)=>a.doneAt<b.doneAt?1:a.doneAt>b.doneAt?-1:0);
+  if (dn_.length) h += '<details class="card" id="mtdone"'+(MTS.doneOpen?' open':'')+'><summary>完了したもの（'+dn_.length+'件）</summary>'+dn_.map(t=>'<div class="mti"><div><b style="font-weight:400">'+esc(t.room)+'　'+esc(t.title)+'</b><small>'+esc(mtMd(t.doneAt))+' 完了</small></div><div class="mtb"><button class="btn" data-mt="undo" data-id="'+esc(t.id)+'"'+(busy?' disabled':'')+'>戻す</button></div></div>').join('')+'</details>';
+  return h + '</div>';
+}
+$('#main').addEventListener('click', e => {
+  const b = e.target.closest('[data-mt]'); if (!b || b.disabled) return;
+  const a = b.dataset.mt, v = b.dataset.v, id = b.dataset.id;
+  if (a!=='arm' && a!=='del') MTS.arm = '';
+  if (a==='area') MTS.area = v;
+  else if (a==='open') { MTS.open = true; MTS.msg=''; if (!MTS.rooms.size && MTS.area) { const r = MT_AREAS.find(x=>x[0]===MTS.area)[1]; if (r.length===1) MTS.rooms.add(r[0]); } }
+  else if (a==='close') MTS.open = false;
+  else if (a==='room') { MTS.rooms.has(v) ? MTS.rooms.delete(v) : MTS.rooms.add(v); MTS.id=''; }
+  else if (a==='allrooms') { MTS.rooms = new Set(MT_GUEST); MTS.id=''; }
+  else if (a==='edit') { const t = MTS.tasks.find(x=>x.id===id); MTS.edit = {id, room:t.room, title:t.title, memo:t.memo}; }
+  else if (a==='cancel') MTS.edit = null;
+  else if (a==='arm') { MTS.arm = id; setTimeout(()=>{ if (MTS.arm===id) { MTS.arm=''; mtDraw(); } }, 4000); }
+  else if (a==='done' || a==='undo' || a==='del') { MTS.arm=''; mtSend({action:a, id}); return; }
+  mtDraw();
+});
+$('#main').addEventListener('input', e => {
+  const x = e.target, E = MTS.edit;
+  if (x.id==='mttitle') { MTS.title = x.value; MTS.id=''; } else if (x.id==='mtmemo') { MTS.memo = x.value; MTS.id=''; }
+  else if (E && x.id==='mteroom') E.room = x.value; else if (E && x.id==='mtetitle') E.title = x.value; else if (E && x.id==='mtememo') E.memo = x.value;
+});
+$('#main').addEventListener('toggle', e => { if (e.target.id==='mtdone') MTS.doneOpen = e.target.open; }, true);
+$('#main').addEventListener('submit', e => {
+  if (e.target.id!=='mtform' && e.target.id!=='mtedit') return;
+  e.preventDefault(); if (MTS.busy) return;
+  if (e.target.id==='mtedit') {
+    const q = {action:'edit', ...MTS.edit};
+    if (!q.title.trim()) { MTS.err='やることを入れてください。'; mtDraw(); return; }
+    mtSend(q).then(ok=>{ if (ok) { MTS.edit=null; mtDraw(); } }); return;
+  }
+  const rooms = [...MTS.rooms], title = MTS.title.trim();
+  if (!rooms.length || !title) { MTS.err = !rooms.length ? '部屋を選んでください。' : 'やることを入れてください。'; mtDraw(); window.scrollTo(0,0); return; }
+  // 同じ内容を送り直しても二重に入らないように、番号を付けて送る
+  if (!MTS.id) MTS.id = Date.now().toString(36)+Math.random().toString(36).slice(2,8);
+  mtSend({action:'add', id:MTS.id, rooms, title, memo:MTS.memo}).then(ok=>{
+    if (!ok) return;
+    MTS.msg = '追加しました：'+title+'（'+(rooms.length>3?rooms.length+'室':rooms.join('、'))+'）';
+    MTS.title=''; MTS.memo=''; MTS.id=''; MTS.rooms=new Set(); mtDraw();
+  });
+});
 
 /* ========== イベント ========== */
 function bind(){
