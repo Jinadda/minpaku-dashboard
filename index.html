@@ -272,7 +272,14 @@ function prep(raw){
     const k = /^渋谷/.test(row[0]) && row[0] !== r.name ? rooms.filter(x => x.group === '渋谷').length : 1;
     r.util = [row[1], row[2], row[3]].map(v => v == null ? null : v / k);
   });
-  return {rooms, B, fetchedAt: raw.fetchedAt, cin: raw.checkin, cout: raw.checkout, outPlan, inPlan, inBag, outBag, meibo: raw.meibo || {}, utilOk: util.length > 0};
+  // 給与・法定福利費の月の目安（同じタブの予約件数で按分した表。2026-12-20）。行：[物件, 月の目安]。渋谷は4室で等分
+  const staff = raw.staff || [];
+  rooms.forEach(r => {
+    const row = staff.find(u => u[0] === r.name) || (r.group === '渋谷' ? staff.find(u => /^渋谷/.test(u[0])) : null);
+    const k = row && /^渋谷/.test(row[0]) && row[0] !== r.name ? rooms.filter(x => x.group === '渋谷').length : 1;
+    r.staff = row && row[1] != null ? row[1] / k : 0;
+  });
+  return {rooms, B, fetchedAt: raw.fetchedAt, cin: raw.checkin, cout: raw.checkout, outPlan, inPlan, inBag, outBag, meibo: raw.meibo || {}, utilOk: util.length > 0, staffOk: staff.length > 0};
 }
 
 /* ========== 読み込み ========== */
@@ -524,9 +531,9 @@ function selRooms(){ return S.data.rooms.filter(r=>S.rooms.has(r.id)); }
 function aggMonths(months, rooms){
   const ids = new Set(rooms.map(r=>r.id));
   const res = {};
-  months.forEach(m => res[m] = {rev:0, comm:0, clean:0, nightsB:0, cnt:0, cx:0, occN:0, cap:0, rent:0, util:0});
+  months.forEach(m => res[m] = {rev:0, comm:0, clean:0, nightsB:0, cnt:0, cx:0, occN:0, cap:0, rent:0, util:0, staff:0});
   // 家賃：開業した月（最初の宿泊の月）から満額
-  months.forEach(m => rooms.forEach(r => { if (r.open < 1e9 && m >= ym(ds(r.open))) { res[m].rent += (r.rent || 0); res[m].util += utilOf(r, m); } }));
+  months.forEach(m => rooms.forEach(r => { if (r.open < 1e9 && m >= ym(ds(r.open))) { res[m].rent += (r.rent || 0); res[m].util += utilOf(r, m); res[m].staff += (r.staff || 0); } }));
   const B = S.data.B.filter(b=>ids.has(b.room));
   B.forEach(b=>{
     if (b.cx){ const m=ym(b.arr); if (res[m]) res[m].cx++; return; }
@@ -548,13 +555,13 @@ function aggMonths(months, rooms){
     rooms.forEach(r=>{ const s=Math.max(a, r.open); if (s<e) res[m].cap += e-s; });
   });
   B.forEach(b=>{ if (b.cx) return; for(let d=b.a; d<b.d; d++){ const m=ym(ds(d)); if(res[m] && d>=b.r.open) res[m].occN++; } });
-  months.forEach(m=>{ const x=res[m]; x.gp = x.rev-x.comm-x.clean-x.rent-x.util; x.adr = x.nightsB? x.rev/x.nightsB : 0; x.occ = x.cap? x.occN/x.cap : null; });
+  months.forEach(m=>{ const x=res[m]; x.gp = x.rev-x.comm-x.clean-x.rent-x.util-x.staff; x.adr = x.nightsB? x.rev/x.nightsB : 0; x.occ = x.cap? x.occN/x.cap : null; });
   return res;
 }
 function sumAgg(res){
-  const t={rev:0,comm:0,clean:0,nightsB:0,cnt:0,cx:0,occN:0,cap:0,rent:0,util:0};
+  const t={rev:0,comm:0,clean:0,nightsB:0,cnt:0,cx:0,occN:0,cap:0,rent:0,util:0,staff:0};
   Object.values(res).forEach(x=>{ for (const k in t) t[k]+=x[k]; });
-  t.gp=t.rev-t.comm-t.clean-t.rent-t.util; t.adr=t.nightsB?t.rev/t.nightsB:0; t.occ=t.cap?t.occN/t.cap:null; return t;
+  t.gp=t.rev-t.comm-t.clean-t.rent-t.util-t.staff; t.adr=t.nightsB?t.rev/t.nightsB:0; t.occ=t.cap?t.occN/t.cap:null; return t;
 }
 
 function rangeControls(){
@@ -589,7 +596,7 @@ function viewMonth(){
   let h = '<div class="card">'+rangeControls();
   h += '<div class="kpis">'+
     kpi('売上', yen(tot.rev), months.length+'か月')+
-    kpi('粗利（手数料・清掃費用・賃料・光熱費控除後）', yen(tot.gp), '粗利率 '+pct(tot.gp, tot.rev))+
+    kpi('粗利（手数料・清掃費用・賃料・光熱費・人件費控除後）', yen(tot.gp), '粗利率 '+pct(tot.gp, tot.rev))+
     kpi('稼働率（OCC）', tot.occ==null?'-':(tot.occ*100).toFixed(0)+'%', tot.occN+' / '+tot.cap+' 室泊')+
     kpi('1泊あたり売上（ADR）', yen(tot.adr), '清掃料込み')+
     kpi('予約件数', tot.cnt+'件', 'キャンセル '+tot.cx+'件（'+pct(tot.cx, tot.cnt+tot.cx)+'）')+
@@ -602,6 +609,7 @@ function viewMonth(){
     ['売上','rev',yen],['OTA手数料','comm',v=>'('+Math.round(v).toLocaleString()+')'],['清掃費用','clean',v=>'('+Math.round(v).toLocaleString()+')'],
     ['賃料','rent',v=>'('+Math.round(v).toLocaleString()+')'],
     ['水道光熱費・ネット（概算）','util',v=>'('+Math.round(v).toLocaleString()+')'],
+    ['給与・法定福利費（概算）','staff',v=>'('+Math.round(v).toLocaleString()+')'],
     ['粗利','gp',yen,'strong'],['粗利率',x=>x.rev?x.gp/x.rev:null,v=>v==null?'-':(v*100).toFixed(0)+'%'],
     ['泊数','nightsB',v=>v+'泊','sep'],['稼働率（OCC）','occ',v=>v==null?'-':(v*100).toFixed(0)+'%','strong'],['1泊あたり売上（ADR）','adr',v=>v?yen(v):'-'],
     ['予約件数','cnt',v=>v+'件'],['平均泊数',x=>x.cnt?x.nightsB/x.cnt:null,v=>v==null?'-':v.toFixed(1)+'泊'],['キャンセル','cx',v=>v+'件']
@@ -612,7 +620,7 @@ function viewMonth(){
     const g = x => typeof k==='function'? k(x) : x[k];
     h += '<tr class="'+(cls||'')+'"><td>'+lab+'</td>'+months.map(m=>{ const v=g(res[m]); return '<td class="'+(m===cur?'cur ':'')+(m>cur?'fut ':'')+(typeof v==='number'&&v<0?'neg':'')+'">'+f(v)+'</td>'; }).join('')+'<td>'+f(g(tot))+'</td></tr>';
   });
-  h += '</table></div><div class="note">粗利＝売上（清掃料込み）−OTA手数料−清掃費用（1予約1回、民泊台帳の部屋別単価）−賃料−水道光熱費・ネット（概算）。賃料は月額・税込で、開業した月から満額。水道光熱費・ネットは民泊台帳「水道光熱費」タブの物件ごとの月の目安（12〜2月は冬の目安、7〜9月は夏〜秋の目安、ほかの月は通年の目安。渋谷は4室で等分）で、実際の請求額ではありません。開業した月から計上。'+(S.data.utilOk?'':'<b>（今回は台帳から目安を読めなかったので0円で計算しています）</b>')+'消耗品などは引いていません。稼働率（OCC）は暦の夜ベース（開業前の日は分母から除く）。今月以降は予約済みの分だけ。</div></div>';
+  h += '</table></div><div class="note">粗利＝売上（清掃料込み）−OTA手数料−清掃費用（1予約1回、民泊台帳の部屋別単価）−賃料−水道光熱費・ネット（概算）−給与・法定福利費（概算）。賃料は月額・税込で、開業した月から満額。水道光熱費・ネットは民泊台帳「水道光熱費」タブの物件ごとの月の目安（12〜2月は冬の目安、7〜9月は夏〜秋の目安、ほかの月は通年の目安。渋谷は4室で等分）で、実際の請求額ではありません。開業した月から計上。'+(S.data.utilOk?'':'<b>（今回は台帳から目安を読めなかったので0円で計算しています）</b>')+'給与・法定福利費は同じタブの「給与・法定福利費の物件ごとの月の目安」（月の総額を予約件数の割合で物件に按分。渋谷は4室で等分）で、毎月同じ額。'+(S.data.staffOk?'':'<b>（今回は台帳から読めなかったので0円で計算しています）</b>')+'消耗品などは引いていません。稼働率（OCC）は暦の夜ベース（開業前の日は分母から除く）。今月以降は予約済みの分だけ。</div></div>';
 
   // 部屋別：全室と同じ表を部屋ごとに（部屋の選択に合わせる）
   rooms.forEach(r=>{
