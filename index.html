@@ -162,12 +162,15 @@ const chColor = c => c==='airbnb'?'var(--ab)':c==='booking'?'var(--bk)':'var(--d
 const MOB = () => window.matchMedia('(max-width:700px)').matches;
 /** スマホでは横に長い図を横スクロールにして、文字が小さくなりすぎないようにする */
 const wide = (svg, minW, id) => MOB() ? '<div class="sxhint">← 横にスクロールできます →</div><div class="sx"'+(id?' id="'+id+'"':'')+'><div style="min-width:'+minW+'px">'+svg+'</div></div>' : svg;
+/** 今の室温（2026-12-25）。部屋番号の下に「22℃」。18℃未満は青。記録のない部屋は空 */
+const tempOf = (D, r) => { const v = (D && D.temps || {})[r.id]; return v == null ? '' : Math.round(v) + '℃'; };
+const tempCol = (D, r) => { const v = (D && D.temps || {})[r.id]; return v != null && v < 18 ? '#1c7ed6' : '#6b6f76'; };
 /** スマホの横スクロール図で、左端に部屋名を固定表示する（スクロールしても部屋が分かるように） */
 const wideNames = (svg, minW, id, rooms, ys, c, H, force, vbW) => {
   if (!MOB() && !force) return svg;
   const k = minW / (vbW || 1200);
   const names = '<div style="position:sticky;left:0;z-index:2;flex:none;width:56px;margin-right:-56px;height:'+(H*k)+'px;background:linear-gradient(90deg,rgba(255,255,255,.96) 75%,rgba(255,255,255,0))">'+
-    rooms.map((r,i)=>'<div style="position:absolute;left:3px;top:'+((ys[i]+c)*k-8)+'px;font-size:11px;font-weight:700;white-space:nowrap">'+r.name+'</div>').join('')+'</div>';
+    rooms.map((r,i)=>'<div style="position:absolute;left:3px;top:'+((ys[i]+c)*k-8)+'px;font-size:11px;font-weight:700;white-space:nowrap">'+r.name+(id==='tlx'&&tempOf(S.data, r)?'<div style="font-size:10px;font-weight:400;color:'+tempCol(S.data, r)+'">'+tempOf(S.data, r)+'</div>':'')+'</div>').join('')+'</div>';
   return '<div class="sxhint">← 横にスクロールできます →</div><div class="sx"'+(id?' id="'+id+'"':'')+'><div style="display:flex;min-width:'+minW+'px">'+names+'<div style="flex:1;min-width:'+minW+'px">'+svg+'</div></div></div>';
 };
 const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
@@ -279,7 +282,7 @@ function prep(raw){
     const k = row && /^渋谷/.test(row[0]) && row[0] !== r.name ? rooms.filter(x => x.group === '渋谷').length : 1;
     r.staff = row && row[1] != null ? row[1] / k : 0;
   });
-  return {rooms, B, fetchedAt: raw.fetchedAt, cin: raw.checkin, cout: raw.checkout, outPlan, inPlan, inBag, outBag, meibo: raw.meibo || {}, utilOk: util.length > 0, staffOk: staff.length > 0};
+  return {rooms, B, fetchedAt: raw.fetchedAt, cin: raw.checkin, cout: raw.checkout, outPlan, inPlan, inBag, outBag, meibo: raw.meibo || {}, temps: raw.temps || {}, utilOk: util.length > 0, staffOk: staff.length > 0};
 }
 
 /* ========== 読み込み ========== */
@@ -445,6 +448,7 @@ function timeline(D, live, t, CO, CI, nd){
   D.rooms.forEach((r,ri)=>{
     const y = ys[ri];
     s += '<text x="8" y="'+(y+rowH/2+4)+'" font-size="13" font-weight="700" fill="#1f2328">'+r.name+'</text>';
+    if (tempOf(D, r)) s += '<text x="8" y="'+(y+rowH/2+20)+'" font-size="11" fill="'+tempCol(D, r)+'">'+tempOf(D, r)+'</text>';
     s += '<line x1="'+L+'" x2="'+(W-R)+'" y1="'+(y+68)+'" y2="'+(y+68)+'" stroke="#eeece6"/>';
     const bs = live.filter(b=>b.room===r.id && b.d>=t-1 && b.a<=tE);
     bs.forEach(b=>{
